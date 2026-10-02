@@ -28,10 +28,3 @@ float4 resolve_scrgb_ps(float4 position : SV_Position) : SV_Target
     float3 linear2020 = ResolveRCAS(position).rgb;
     return float4(mul(FC5_2020_TO_709, linear2020), 1.0);
 }
-
-float4 resolve_pq_ps(float4 position : SV_Position) : SV_Target
-{
-    float3 linear2020 = ResolveRCAS(position).rgb;
-    float3 pq2020 = Linear_to_PQ(linear2020 * (sRGB_WhiteLevelNits / HDR10_MaxWhiteNits), GCT_POSITIVE);
-    return float4(pq2020, 1.0);
-}

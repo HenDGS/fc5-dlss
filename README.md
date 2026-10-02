@@ -4,8 +4,7 @@ Adds NVIDIA DLSS Super Resolution and DLAA to Far Cry 5 through
 [Luma Framework](https://github.com/Filoppi/Luma-Framework). It replaces the
 game's temporal anti-aliasing resolve while retaining native TAA as a safe fallback.
 
-The mod also supports Far Cry 5's native HDR10/PQ output and provides an optional
-borderless path for native scRGB HDR.
+The mod provides an optional borderless path for Far Cry 5's native scRGB HDR.
 [RenoDX](https://clshortfuse.github.io/renodx/renodx-farcry5.addon64) is recommended for improved HDR
 tonemapping and color processing, but is not required for DLSS or DLAA.
 
@@ -14,7 +13,7 @@ tonemapping and color processing, but is not required for DLSS or DLAA.
 - NVIDIA DLSS Super Resolution below 100% Resolution Scale.
 - NVIDIA DLAA at 100% Resolution Scale.
 - Native TAA fallback whenever a required temporal input is unavailable.
-- HDR10/PQ, scRGB and SDR output support.
+- DLSS/DLAA support in SDR and native scRGB HDR.
 - RCAS post-reconstruction sharpening, saved per user and defaulted to 0.50.
 - Automatic texture mip LOD bias based on render scale.
 - Optional borderless scRGB HDR path compatible with RenoDX.
@@ -33,7 +32,8 @@ tonemapping and color processing, but is not required for DLSS or DLAA.
    Select the DirectX 10/11/12 renderer when prompted.
 2. Download the ZIP from the latest GitHub release.
 3. Close the game. If `bin\Luma-FarCry5.addon64` or `bin\nvngx_dlss.dll`
-   already exists, back it up before continuing.
+   already exists, back it up before continuing. When updating an older version
+   of this mod, delete `bin\Luma\Far Cry 5` so retired shaders cannot remain.
 4. Extract the ZIP into the main **Far Cry 5** folder. Allow it to merge the
    included `bin` folder. The addon should end up at
    `Far Cry 5\bin\Luma-FarCry5.addon64`.
@@ -82,11 +82,10 @@ Far Cry 5 must be set to Fullscreen for its native HDR option to remain availabl
 Luma prevents actual exclusive fullscreen and presents the native scRGB output in a
 borderless window. Selecting Borderless in the game menu disables its HDR selector.
 
-Use **HDR scRGB** for borderless HDR and RenoDX. Native **HDR10/PQ** is also
-supported by the DLSS integration when the game is used in its normal fullscreen
-HDR10 mode; it is not the borderless RenoDX path. HDR10/PQ passed automated
-benchmark validation but still needs broader gameplay and display testing. scRGB
-remains the better-tested HDR path.
+Use **HDR scRGB** for HDR with DLSS/DLAA and RenoDX. Far Cry 5's native
+**HDR10/PQ** mode remains available, but the mod deliberately retains native TAA
+in that mode. The game's PQ working color did not survive the required linear
+DLSS round trip with correct contrast and saturation.
 
 ## Special K compatibility
 
@@ -123,7 +122,7 @@ The UI always reports whether Luma actually suspended the worker.
 ## Limitations
 
 - Tested on an RTX 4090; other GPUs and game executable revisions have not been verified.
-- HDR10/PQ needs broader gameplay and display testing; scRGB is the better-tested HDR path.
+- HDR10/PQ uses native TAA; use HDR scRGB for HDR with DLSS/DLAA.
 - Depth of field and motion blur have not received dedicated temporal-artifact tests.
 - Dynamic resolution is unsupported. Change the static Resolution Scale instead.
 - Cutscenes, vehicles, camera transitions, menus, ADS and several hours of normal
@@ -133,6 +132,12 @@ The UI always reports whether Luma actually suspended the worker.
 
 If DLSS inputs are missing or invalid, the mod retains Far Cry 5's native TAA for
 that frame instead of presenting an incomplete DLSS result.
+
+If Luma reports duplicate shaders after an update, close the game, delete
+`bin\Luma\Far Cry 5`, and extract the latest ZIP again. If the warning remains,
+another Luma package has left conflicting shared files in `bin\Luma`; back up that
+folder, reinstall the latest versions of the Luma mods you use, and avoid combining
+shader folders from different release versions.
 
 ## Uninstallation
 

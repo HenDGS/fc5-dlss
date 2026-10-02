@@ -22,7 +22,7 @@ namespace FC5
    inline bool configured_suspend_reporter = false;
    constexpr uint32_t ShaderTAA = 0x902DA714, ShaderTAAScope = 0x76DF16DF;
    constexpr uint32_t ShaderSharpen = 0xF73CAD14, ShaderMotionVectorCS = 0x47C5C6CD;
-   enum class OutputEncoding { SDR, ScRGB, PQ };
+   enum class OutputEncoding { SDR, ScRGB };
    inline bool IsTemporalResolve(const ShaderHashesList<OneShaderPerPipeline>& hashes)
    {
       // ADS with some weapon sights uses a TAA permutation with the same
@@ -238,8 +238,7 @@ namespace FC5
    bool DrawResolvedOutput(ID3D11Device* device, ID3D11DeviceContext* ctx, DeviceData& data,
       Device& fc, ID3D11RenderTargetView* target, UINT width, UINT height)
    {
-      const uint32_t shader = fc.output_encoding == OutputEncoding::PQ ? CompileTimeStringHash("Resolve PQ PS") :
-         fc.output_encoding == OutputEncoding::ScRGB ? CompileTimeStringHash("Resolve scRGB PS") :
+      const uint32_t shader = fc.output_encoding == OutputEncoding::ScRGB ? CompileTimeStringHash("Resolve scRGB PS") :
          CompileTimeStringHash("Resolve SDR PS");
       auto vs = data.native_vertex_shaders.find(CompileTimeStringHash("Copy VS"));
       auto ps = data.native_pixel_shaders.find(shader);
@@ -285,14 +284,10 @@ public:
          ShaderDefinition{ "Luma_PrepareInputs", reshade::api::pipeline_subobject_type::compute_shader });
       native_shaders_definitions.emplace(CompileTimeStringHash("Prepare HDR Color"),
          ShaderDefinition{ "Luma_PrepareHDRColor", reshade::api::pipeline_subobject_type::compute_shader });
-      native_shaders_definitions.emplace(CompileTimeStringHash("Prepare PQ Color"),
-         ShaderDefinition{ "Luma_PreparePQColor", reshade::api::pipeline_subobject_type::compute_shader });
       native_shaders_definitions.emplace(CompileTimeStringHash("Resolve SDR PS"),
          ShaderDefinition{ "Luma_ResolveOutput", reshade::api::pipeline_subobject_type::pixel_shader, nullptr, "resolve_sdr_ps" });
       native_shaders_definitions.emplace(CompileTimeStringHash("Resolve scRGB PS"),
          ShaderDefinition{ "Luma_ResolveOutput", reshade::api::pipeline_subobject_type::pixel_shader, nullptr, "resolve_scrgb_ps" });
-      native_shaders_definitions.emplace(CompileTimeStringHash("Resolve PQ PS"),
-         ShaderDefinition{ "Luma_ResolveOutput", reshade::api::pipeline_subobject_type::pixel_shader, nullptr, "resolve_pq_ps" });
       luma_settings_cbuffer_index = luma_data_cbuffer_index = luma_ui_cbuffer_index = -1;
    }
    void OnCreateDevice(ID3D11Device* device, DeviceData& data) override
@@ -376,8 +371,7 @@ public:
          if (single && FC5::Describe(source.get(), s) && FC5::Describe(target.get(), t) &&
             FC5::CanRouteUpscale(s, t, sv.Format, tv.Format, fc.size.x, fc.size.y,
                fc.output_size.x, fc.output_size.y, source.get() == fc.pending_taa_target.get(),
-               fc.output_encoding == FC5::OutputEncoding::ScRGB,
-               fc.output_encoding == FC5::OutputEncoding::PQ) &&
+               fc.output_encoding == FC5::OutputEncoding::ScRGB, false) &&
             sv.ViewDimension == D3D11_SRV_DIMENSION_TEXTURE2D && !sv.Texture2D.MostDetailedMip &&
             tv.ViewDimension == D3D11_RTV_DIMENSION_TEXTURE2D && !tv.Texture2D.MipSlice &&
             count == 1 && FC5::IsFullViewport(viewport, t) && target.get() != source.get())
@@ -511,14 +505,16 @@ public:
          srvs[0]->GetDesc(&mv_view); srvs[2]->GetDesc(&color_view);
          D3D11_RENDER_TARGET_VIEW_DESC target_view{};
          rtvs[0]->GetDesc(&target_view);
-         // Native scRGB (including RenoDX) is linear BT.709 in nits/80. Native
-         // HDR10 is BT.2020 PQ at this pass and must be decoded before NGX.
+         // Native scRGB (including RenoDX) is linear BT.709 in nits/80.
          const bool hdr_input = fc.native_output_format == DXGI_FORMAT_R16G16B16A16_FLOAT &&
             color_view.Format == DXGI_FORMAT_R16G16B16A16_FLOAT;
          const bool pq_input = fc.native_output_format == DXGI_FORMAT_R10G10B10A2_UNORM &&
             color_view.Format == DXGI_FORMAT_R10G10B10A2_UNORM;
-         fc.output_encoding = pq_input ? FC5::OutputEncoding::PQ :
-            hdr_input ? FC5::OutputEncoding::ScRGB : FC5::OutputEncoding::SDR;
+         // Far Cry 5/RenoDX's PQ working gamut does not match the standard
+         // BT.2020 round trip previously assumed here. Keep the game's native
+         // TAA rather than presenting incorrect contrast or saturation.
+         if (pq_input) return fallback("HDR10/PQ uses native TAA; use scRGB for DLSS/DLAA HDR");
+         fc.output_encoding = hdr_input ? FC5::OutputEncoding::ScRGB : FC5::OutputEncoding::SDR;
          if (fc.probe_frame || fc.attempts == 0)
          {
             char line[180];
@@ -551,13 +547,10 @@ public:
          if (viewport_count != 1 || !FC5::IsFullViewport(viewport, t)) return fallback("Partial viewport unsupported");
          auto prep = data.native_compute_shaders.find(CompileTimeStringHash("Prepare Inputs"));
          auto hdr_prepare = data.native_compute_shaders.find(CompileTimeStringHash("Prepare HDR Color"));
-         auto pq_prepare = data.native_compute_shaders.find(CompileTimeStringHash("Prepare PQ Color"));
          if (prep == data.native_compute_shaders.end() || !prep->second) return fallback("Motion preparation shader unavailable");
          if (hdr_input && (hdr_prepare == data.native_compute_shaders.end() || !hdr_prepare->second))
             return fallback("HDR working-color shader unavailable");
-         if (pq_input && (pq_prepare == data.native_compute_shaders.end() || !pq_prepare->second))
-            return fallback("PQ working-color shader unavailable");
-         const DXGI_FORMAT working_format = (hdr_input || pq_input) ?
+         const DXGI_FORMAT working_format = hdr_input ?
             DXGI_FORMAT_R16G16B16A16_FLOAT : color_view.Format;
          const bool resized = fc.size.x != c.Width || fc.size.y != c.Height || fc.format != working_format ||
             fc.output_size.x != ow || fc.output_size.y != oh;
@@ -570,11 +563,11 @@ public:
          FC5::GPUProbe::Scope gpu_timer(fc.gpu, device, ctx, FC5::gpu_timing && fc.frame % 16 == 0);
          auto prep_start = FC5::PerfCounter::Clock::now();
          FC5::ScopedState state(ctx, data.uav_max_count);
-         if (hdr_input || pq_input)
+         if (hdr_input)
          {
             ID3D11ShaderResourceView* source = srvs[2].get();
             ID3D11UnorderedAccessView* destination = fc.input_color_uav.get();
-            ctx->CSSetShader((pq_input ? pq_prepare : hdr_prepare)->second.get(), nullptr, 0);
+            ctx->CSSetShader(hdr_prepare->second.get(), nullptr, 0);
             ctx->CSSetShaderResources(0, 1, &source);
             ctx->CSSetUnorderedAccessViews(0, 1, &destination, nullptr);
             ctx->Dispatch((c.Width + 7) / 8, (c.Height + 7) / 8, 1);
@@ -596,7 +589,7 @@ public:
          SR::SettingsData settings{};
          settings.render_width = c.Width; settings.render_height = c.Height;
          settings.output_width = ow; settings.output_height = oh;
-         settings.hdr = hdr_input || pq_input || fc.linear_hdr_input;
+         settings.hdr = hdr_input || fc.linear_hdr_input;
          settings.inverted_depth = fc.inverted_depth; settings.mvs_jittered = fc.mvs_jittered;
          settings.mvs_x_scale = fc.mv_scale.x; settings.mvs_y_scale = fc.mv_scale.y;
          settings.auto_exposure = fc.auto_exposure; settings.render_preset = dlss_render_preset;

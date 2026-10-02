@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- Disabled DLSS/DLAA in native HDR10/PQ mode because the game's PQ working color
+  does not preserve correct contrast and saturation through the required linear
+  reconstruction path. HDR10 now safely retains native TAA; SDR and scRGB are
+  unchanged.
+- Removed retired FC5 shader sources from release packages and documented a clean
+  game-specific shader-folder update procedure.
+
 ## v1.1.0
 
 - Added native HDR10/PQ support to the DLSS and DLAA paths.
