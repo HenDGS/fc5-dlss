@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v1.1.1
 
 - Disabled DLSS/DLAA in native HDR10/PQ mode because the game's PQ working color
   does not preserve correct contrast and saturation through the required linear
